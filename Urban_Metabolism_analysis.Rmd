@@ -13,7 +13,6 @@ editor_options:
 Libraries, wd, color palettes
 ```{r}
 
-library(tidyverse)
 library(ggpubr) 
 library(patchwork) #plot arrangement
 library(ggfortify) #for autoplot of pca
@@ -25,15 +24,16 @@ library(mgcv) #GAMs
 library(emmeans) #lm post hoc analyses
 library(glmmTMB) #glmm
 library(DHARMa)  #glmm checks
-library(MuMIn)   
+library(MuMIn)
 library(car)
 library(ggh4x) #scale_y_facet
 library(ggnewscale) # for multiple plot factors (2 assigned "fill" factors) 
 library(here) #for setting working directories when using GitHub across devices
+library(tidyverse)
 
 
 
-fig_path <- ""
+fig_path <- "./figures"
 
 sitecolors<- c("#40B5AD","#4682B4","#0818A8","#C04000","#CD7F32","#E1C16E","#C2B280")
                 #P1,        P2,       P3,       S1,       S2,       S3,       S4
@@ -57,15 +57,15 @@ metab.pond <- read.csv("./data/Metabolism_SWPs.csv") %>%
          log_GPP.ER = log10(GPP.mgLd/abs(ER.mgLd)))
 
 #stream metabolism
-metab.stream<-read.csv("./data/Metabolism_streams.csv") %>%
-  select(date, site, GPP_mean, ER_mean) %>% 
+metab.stream<-read.csv("./data/Metabolism_streams_k600corrected.csv") %>%
+  dplyr::select(date, site, GPP_mean, ER_mean) %>% 
   rename(GPP.gm2d=GPP_mean, ER.gm2d=ER_mean) %>% 
   mutate(date = as.POSIXct(.$date,format = "%Y-%m-%d"),
          NEP.gm2d = GPP.gm2d + ER.gm2d,
          log_GPP.ER = log10(GPP.gm2d/abs(ER.gm2d)))
 
 #combined pond and stream data
-metab <- rbind(metab.pond %>% select(date, site, 11:14), metab.stream) %>% 
+metab <- rbind(metab.pond %>% dplyr::select(date, site, 11:14), metab.stream) %>% 
   rename(GPP = GPP.gm2d, ER=ER.gm2d, NEP = NEP.gm2d) %>% 
   mutate(site.type = case_when(grepl("P",site) ~"pond",TRUE~"stream"),
        month = month.abb[month(date)],
@@ -143,8 +143,8 @@ fig
 
 ggsave(plot = fig, path = fig_path, dpi = 300, units = "cm",  filename = "Figure_waterchem.png", width = 20, height = 20)
 ```
-
 #
+
 
 # Dissolved oxygen
 
@@ -212,7 +212,7 @@ ggplot(DOdata.daily.mgL %>% mutate(site = factor(site, levels = c("S1", "S2", "S
 
 
 
-# Rate summaries and metab figures
+# Rate summaries
 
 Days modeled
 ```{r}
@@ -224,6 +224,59 @@ metab %>% group_by(site) %>% filter(!is.na(GPP)) %>% summarise(length(GPP))
 
 Figure 2a 2b: GPP and ER GAM with individual points and boxplot
 ```{r}
+
+fig_2a <- 
+ggplot(metab %>% 
+         filter(GPP>0, ER<0) %>% 
+         mutate(site = factor(site, levels = c("S1", "S2", "S3", "S4", "P1", "P2", "P3"))), 
+       aes(x = doy,  color = site))+
+  #points and hline
+  geom_hline(yintercept = 0)+
+  geom_point(aes(y = GPP), alpha = 0.4, color = "darkgrey")+
+  geom_point(aes(y = ER), alpha = 0.4, color = "black")+
+  #gam
+  geom_smooth(aes(y = GPP, fill = site),formula = y~s(x), method = "gam",size = 0.8)+
+  geom_smooth(aes(y = ER, fill = site),formula = y~s(x), method = "gam",size = 0.8)+
+  #faceting
+  facet_wrap(~ site, nrow = 2, scales = "free_y")+
+  scale_y_facet(site %in% c("S1", "S2", "S3", "S4"),limits = c(-23, 8))+
+  scale_y_facet(site %in% c("P1", "P2", "P3"),limits = c(-40, 50))+
+  #theme
+  scale_color_manual(values = sitecolors_rev)+
+  scale_fill_manual(values = sitecolors_rev)+
+ # scale_x_datetime(breaks = "3 months",date_labels = "%b '%y")+
+  theme_classic()+
+  theme(legend.position = "none", 
+        axis.text.x = element_text(angle = 30, vjust = 0.92, hjust = 0.85))+
+  labs(x="Day of the Year", color = "Site", 
+       y=expression(paste("GPP or ER (g ",O[2]," ",m^-2," ",d^-1," )")))
+
+fig_2a
+
+ggsave(plot = fig_2a, path = fig_path, dpi = 300, units = "cm",  filename = "Figure_2a_GAM.png", width = 18 , height = 11)
+
+
+
+
+
+fig_2b <- 
+ggplot(metab,aes(x=site,color = site))+
+  geom_boxplot(aes(y = GPP))+
+  geom_boxplot(aes(y = ER))+
+  geom_hline(yintercept = 0)+
+  theme_classic()+
+  theme(legend.position = "none", axis.title.y = element_blank())+
+  scale_color_manual(values = sitecolors)+
+  scale_y_continuous(limits = c(-50,50))+
+  labs(x = "Site", y = "GPP or ER")
+
+ggsave(plot = fig_2b, path = fig_path, dpi = 300, units = "cm",  filename = "Figure_2b_boxplot.png", width = 6, height = 10)
+
+
+
+
+
+
 
 plot <-
 ggarrange(widths = c(1,0.25), heights = c(2,0.5),
@@ -264,7 +317,7 @@ ggplot(metab,aes(x=site,color = site))+
   scale_y_continuous(limits = c(-50,50))+
   labs(x = "Site", y = "GPP or ER")
 )
-
+plot
 
 ggsave(plot = plot, path = fig_path, dpi = 300, units = "cm",  filename = "Figure_GPP-ER-GAM-point-boxplot.png", width = 24, height = 12)
 
@@ -297,7 +350,7 @@ ggplot(metab %>%
   theme(legend.position = "none")+
   labs(x="Day of the Year", color = "Site", y=expression(paste("NEP (g ",O[2]," ",m^-2," ",d^-1," )")))
 
-ggsave(plot = A, path = fig_path, dpi = 300, units = "cm",  filename = "Figure2_A.png", width = 18, height = 10)
+ggsave(plot = A, path = fig_path, dpi = 300, units = "cm",  filename = "Figure_2c.png", width = 18, height = 11)
 
 #NEP boxplot
 B <-
@@ -310,7 +363,7 @@ B <-
   scale_y_continuous(limits = c(-31,20))+
   labs(x = "Site", y = "NEP")
 
-ggsave(plot = B, path = fig_path, dpi = 300, units = "cm",  filename = "Figure2_B_2.png", width = 5.1, height = 9)
+ggsave(plot = B, path = fig_path, dpi = 300, units = "cm",  filename = "Figure_2d.png", width = 6, height = 10)
 
 ```
 
@@ -345,9 +398,16 @@ metab.pond %>% group_by(site) %>% summarise_at(.vars = c("NEP.mgLd"), .funs = c(
 
 GLMM statistics, letters, 
 ```{r}
+library(multcomp)#glmm letters
+
 #Repeated measures GLMM stats-----
 
-glmm.GPP <- glmmTMB(GPP ~ site + ar1(as.factor(doy)+0|site), data = metab %>% filter(GPP>0), family = Gamma(link = "log"))
+#GPP
+glmm.GPP <- glmmTMB(GPP ~ site + ar1(as.factor(doy)+0|site), 
+                    data = metab %>% filter(GPP>0), 
+                    family = Gamma(link = "log")
+                    #dispformula = ~ site
+                    ) #handling variation in dispersiona cross sites
 hist(resid(glmm.GPP))
 plot(residuals(glmm.GPP)~fitted(glmm.GPP))
 plot(simulateResiduals(glmm.GPP))
@@ -355,8 +415,15 @@ summary(glmm.GPP)
 Anova(glmm.GPP)
 emmeans(glmm.GPP, pairwise~site, at=list(doy=20))
 r.squaredGLMM(glmm.GPP)
+#letters for figure:
+glmm.GPP_letters <- emmeans(glmm.GPP, ~ site, type = "response")
+pairs(glmm.GPP_letters)                      #Tukey-adjusted pairwise comparisons
+cld(glmm.GPP_letters, Letters = letters)
 
-glmm.ER <- glmmTMB((ER*-1) ~ site + ar1(as.factor(doy)+0|site), data = metab %>% filter(ER<0), family = Gamma(link = "log"))
+
+#ER
+metab$ER.abs = abs(metab$ER)
+glmm.ER <- glmmTMB(ER.abs ~ site + ar1(as.factor(doy)+0|site), data = metab %>% filter(ER<0), family = Gamma(link = "log"))
 hist(resid(glmm.ER))
 plot(residuals(glmm.ER)~fitted(glmm.ER))
 plot(simulateResiduals(glmm.ER))
@@ -364,12 +431,18 @@ summary(glmm.ER)
 Anova(glmm.ER)
 emmeans(glmm.ER, pairwise~site)
 r.squaredGLMM(glmm.ER)
+#letters for figure:
+glmmER_letters <- emmeans(glmm.ER, ~ site, type = "response")
+pairs(glmmER_letters)                      #Tukey-adjusted pairwise comparisons
+cld(glmmER_letters, Letters = letters)
+
 
 #family = gaussian(link = "log")
 glmm.NEP <- glmmTMB(NEP ~ site + ar1(as.factor(doy)+0|site), 
                     data = metab, 
                     family = t_family(link = "identity"),
-                    dispformula = ~site)
+                    dispformula = ~site
+                    )
 hist(resid(glmm.NEP))
 plot(residuals(glmm.NEP)~fitted(glmm.NEP))
 plot(simulateResiduals(glmm.NEP))
@@ -381,6 +454,20 @@ library(performance)
 r2(glmm.NEP)
 r.squaredGLMM(glmm.NEP, null_model)
 
+
+glmmNEP_letters <- emmeans(glmm.NEP, ~ site, type = "response")
+pairs(glmmNEP_letters)                      #Tukey-adjusted pairwise comparisons
+cld(glmmNEP_letters, Letters = letters)
+
+
+m <- glmm.NEP
+vf <- var(predict(m, re.form = NA))           #fixed effects (site), on the log scale
+vr <- VarCorr(m)$cond$site[1, 1]              #AR1 temporal variance
+cv <- predict(m, type = "disp")               #Gamma sigma (coefficient of variation) for each observation
+ve <- mean(log(1 + cv^2))                     #residual variance on the log scale (lognormal approximation)
+
+c(R2m = vf / (vf + vr + ve),                  #marginal: site alone
+  R2c = (vf + vr) / (vf + vr + ve)) 
 #################################
 
 
@@ -660,7 +747,7 @@ ggplot(data = metab, aes(y = log10(GPP), x = log10(abs(ER)))) +
 #####
 fig_metab.Hoellein
 
-ggsave(fig_metab.Hoellein, filename = "Metab_GPP.ER.Hoelleing_V2.png", 
+ggsave(fig_metab.Hoellein, filename = "Figure_3_hoellein.png", 
        path = fig_path, 
        width = 7, height = 4.5, device='png', dpi=300)
 ```
@@ -669,314 +756,202 @@ ggsave(fig_metab.Hoellein, filename = "Metab_GPP.ER.Hoelleing_V2.png",
 
 # Water chemistry ~~ metab statistics
 
-CCF 
+custom function
 ```{r}
-# function to run ccf on multiple metrics
-multi_ccf_analysis <- function(metab_df, chem_df, 
-                                metab_vars = c("GPP", "ER"),
-                                chem_vars = c("bix", "SUVA254","TN.mgL")) {
-  
-  results <- list()
-  sites <- unique(chem_df$site)
-  
-  for(s in sites) {
-    metab_ts <- metab_df %>% filter(site == s) %>% arrange(date)
-    chem_ts <- chem_df %>% filter(site == s) %>% arrange(date)
-    
-    daily_dates <- seq(min(metab_ts$date), max(metab_ts$date), by = "day")
-    
-    for(m_var in metab_vars) {
-      for(c_var in chem_vars) {
-        
-        chem_interp <- approx(chem_ts$date, chem_ts[[c_var]], 
-                              xout = daily_dates, rule = 2)
-        
-        aligned <- data.frame(
-          date = daily_dates,
-          metab = metab_ts[[m_var]][match(daily_dates, metab_ts$date)],
-          chem = chem_interp$y
-        ) %>% na.omit()
-        
-        # Convert ER to absolute value
-        if(m_var == "ER") aligned$metab <- abs(aligned$metab)
-        
-        if(nrow(aligned) > 30) {
-          ccf_result <- ccf(aligned$chem, aligned$metab, 
-                            lag.max = 30, plot = FALSE)
-          
-          # Calculate CI for this specific site
-          n_obs <- nrow(aligned)
-          ci_bound <- 1.96/sqrt(n_obs)
-          
-          results[[paste(s, m_var, c_var, sep = "_")]] <- data.frame(
-            site = s,
-            metab_var = m_var,
-            chem_var = c_var,
-            lag = ccf_result$lag,
-            correlation = ccf_result$acf,
-            n_obs = n_obs,              # sample size
-            ci_upper = ci_bound,        # upper bound
-            ci_lower = -ci_bound        # lower bound
-          )
-        }
-      }
-    }
-  }
-  
-  bind_rows(results)
-}
+# log transform for nutrients; non-detects (0) set to half the smallest detected value
+lg <- function(x) log(pmax(x, min(x[x > 0], na.rm = TRUE) / 2))
 
+chem <- physicochem %>%
+  mutate(date = as.Date(date)) %>%
+  transmute(site, date, BIX = bix, HIX = hix, SUVA254, DOC = DOC.mgL, TDN = TN.mgL, DIN = lg(DIN), PO4 = lg(PO4))
 
-
-# run
-all_ccf <- multi_ccf_analysis(metab, physicochem)
-
-
-
-# quick plot
-ggplot(all_ccf, aes(x = lag, y = correlation, color = metab_var)) +
-  geom_hline(yintercept = 0, linetype = "solid", color = "black") +
-  geom_ribbon(aes(ymin = ci_lower, ymax = ci_upper), 
-              fill = "gray60", alpha = 0.3, color = NA) +  # Shaded CI region
-  geom_line(size = 0.8) +
-  facet_grid(chem_var ~ site, scales = "free_y",
-             labeller = labeller(chem_var = c(
-               "bix" = "BIX",
-               "TN.mgL" = "TDN",
-               "SUVA254" = "SUVA254"))) +
-  labs(color = "Metabolic rate",
-       x = "Lag (days)",
-       y = "Correlation") +
-  theme_minimal() +
-  theme(legend.position = "bottom")+
-  scale_color_manual(values = c("blue", "orangered"))
-
-
-#extract peak correlations
-peak_summary <- all_ccf %>%
-  group_by(site, metab_var, chem_var) %>%
-  slice_max(abs(correlation), n = 1, with_ties = FALSE) %>%
-  select(site, metab_var, chem_var, ci_upper,
-         peak_lag = lag, 
-         peak_correlation = correlation) %>%
-  ungroup() %>%
-  mutate(
-    significant = abs(peak_correlation) > ci_upper,
-    strength = case_when(
-      abs(peak_correlation) < 0.2 ~ "Weak",
-      abs(peak_correlation) >= 0.2 & abs(peak_correlation) < 0.4 ~ "Moderate",
-      abs(peak_correlation) >= 0.4 & abs(peak_correlation) < 0.6 ~ "Strong",
-      abs(peak_correlation) >= 0.6 ~ "Very Strong"
-    ),
-    strength_category = case_when(
-      abs(peak_correlation) < ci_upper ~ "Not Significant",
-      abs(peak_correlation) >= ci_upper & abs(peak_correlation) < 0.3 ~ "Mild",
-      abs(peak_correlation) >= 0.3 ~ "Moderate"))
-
-#merging summary
-all_ccf_enhanced <- all_ccf %>%
-  left_join(peak_summary %>% select(site, metab_var, chem_var, 
-                           peak_lag, peak_correlation, 
-                           strength, strength_category),
-    by = c("site", "metab_var", "chem_var"))
-
-#ordering levels
-all_ccf_enhanced$strength_category <- factor(all_ccf_enhanced$strength_category,
-                                             levels = c("Moderate", "Mild","Not Significant"))
-
-#write.csv(peak_summary, file = "ccf_20260529.csv", row.names = FALSE)
 
 ```
 
-ccf plot 
+PCA figure
 ```{r}
-simple_annotations <- all_ccf_enhanced %>%
-  filter(strength_category == "Moderate/Strong") %>%
-  group_by(site, chem_var, metab_var) %>%
-  slice_max(abs(correlation), n = 1, with_ties = FALSE) %>%
-  ungroup() %>%
-  mutate(label = paste0(round(peak_correlation, 2), "\n(", peak_lag, "d)"), # corr + r value
-    # Position
-    label_x = case_when(
-      peak_lag < -10 ~ -20,
-      peak_lag > 10 ~ 20,
-      TRUE ~ 0),
-    label_y = case_when(
-      metab_var == "ER" & peak_correlation > 0 ~ 0.65,
-      metab_var == "ER" & peak_correlation < 0 ~ -0.65,
-      metab_var == "GPP" & peak_correlation > 0 ~ 0.35,
-      metab_var == "GPP" & peak_correlation < 0 ~ -0.35,
-      TRUE ~ 0))
+#data------
+library(vegan)
+library(tidyverse)
+
+pcdat <- chem %>% filter(if_all(c(BIX, HIX, SUVA254, DOC, TDN, DIN, PO4), ~ !is.na(.x)))
+pca   <- rda(pcdat %>% dplyr::select(BIX, HIX, SUVA254, DOC, TDN, DIN, PO4), scale = TRUE)
+imp   <- summary(pca)$cont$importance
+sgn   <- c(PC1 = 1, PC2 = ifelse(TRUE, -1, 1))
+
+site_sc <- as.data.frame(scores(pca, display = "sites", choices = 1:2)) %>%
+  mutate(PC1 = PC1 * sgn["PC1"], PC2 = PC2 * sgn["PC2"]) %>%
+  bind_cols(pcdat %>% dplyr::select(site, date)) %>%
+  mutate(habitat = factor(ifelse(grepl("^P", site), "pond", "stream")))
+load_sc <- as.data.frame(scores(pca, display = "species", choices = 1:2)) %>%
+  mutate(PC1 = PC1 * sgn["PC1"], PC2 = PC2 * sgn["PC2"]) %>% rownames_to_column("var")
+
+between_share <- sapply(c("PC1", "PC2"), function(ax) {
+  y <- site_sc[[ax]]; b <- sum(tapply(y, site_sc$site, function(z) length(z) * (mean(z) - mean(y))^2))
+  b / sum((y - mean(y))^2) })
+
+cat(sprintf("%d samples; PC1 %.0f%%, PC2 %.0f%% of variance. Between-site share: PC1 %.0f%%, PC2 %.0f%%\n",
+            nrow(pcdat), 100 * imp[2, 1], 100 * imp[2, 2], 100 * between_share[1], 100 * between_share[2]))
+knitr::kable(load_sc %>% mutate(across(where(is.numeric), ~ round(., 2))), caption = "Loadings (scaling 2).")
+
+#------
+
+#figure----
+fig_pca <- 
+  ggplot(site_sc, aes(PC1, PC2)) +
+  geom_hline(yintercept = 0, color = "grey85") + geom_vline(xintercept = 0, color = "grey85") +
+  stat_ellipse(aes(linetype = habitat), level = 0.68, linewidth = 0.6) +
+  geom_point(aes(color = site), size = 2.4, alpha = 0.85) +
+  geom_segment(data = load_sc, aes(x = 0, y = 0, xend = PC1, yend = PC2),
+               arrow = arrow(length = unit(0.15, "cm")), color = "grey45") +
+  geom_text(data = load_sc %>% 
+              mutate(vj = case_when(var %in% c("DOC", "PO4") ~ -0.5, 
+                                    var %in% c("SUVA254", "HIX") ~ 1.5, TRUE ~ 0.5)),
+            aes(PC1 * 1.15, PC2 * 1.15, label = var, vjust = vj), size = 3.4, color = "grey25") +
+  scale_color_manual(values = sitecolors) +
+  scale_linetype_manual(values = c("solid", "dashed"), labels = c("Stormwater ponds", "Stream")) +
+  labs(x = sprintf("PC1 (%.0f%%)", 100 * imp[2, 1]), y = sprintf("PC2 (%.0f%%)", 100 * imp[2, 2]),
+       color = NULL, linetype = NULL) +
+  coord_equal(clip = "off") + 
+  theme_bw(base_size = 13)+
+  theme(legend.position = "right", panel.grid.minor = element_blank(),
+        panel.grid.major = element_blank())
+
+fig_pca
+
+ggsave("./figures/Figure_4a.png", fig_pca, width = 16, height = 13, units = "cm", dpi = 300)
 
 
-#plot
-ggplot(all_ccf_enhanced, 
-       aes(x = lag, y = correlation)) +
-  
-  geom_hline(yintercept = 0, linetype = "solid", color = "black") +
-  geom_ribbon(aes(ymin = ci_lower, ymax = ci_upper), 
-              fill = "gray80", alpha = 0.3, color = NA) +
-  geom_line(aes(color = metab_var, linetype = strength_category), 
-            size = 0.8) +
-#  geom_label(data = simple_annotations,
-#             aes(x = label_x, y = label_y, label = label),
-#             fill = "white", size = 3, alpha = 0.7,
-#             label.size = 0.3) +
-  facet_grid(chem_var ~ site, scales = "free_y",
-             labeller = labeller(chem_var = c(
-               "bix" = "BIX",
-               "TN.mgL" = "TDN",
-               "SUVA254" = "SUVA254"))) +
-  scale_color_manual(values = c("ER" = "#0072B2", "GPP" = "#D55E00"),
-                     name = "Metabolic Rate") +
-  scale_linetype_manual(
-    values = c("Not Significant" = "dotted",
-               "Marginal/Weak" = "dashed",
-               "Moderate/Strong" = "solid"),
-    name = "Relationship Strength") +
-  labs(x = "Lag (days, positive = GPP or ER leads chemistry)",
-       y = "Correlation") +
-  theme_minimal() +
-  theme(legend.position = "bottom", legend.box = "vertical",legend.spacing.y = unit(0.07, "cm"))
 
-#change text or box outline to the same colors used for GPP and ER
-#think more about inverse relationship b/w bix and hix
+# Contribution of each chemistry variable to PC1 and PC2
+ev <- scores(pca, display = "species", choices = 1:2, scaling = 0)  # unit-length eigenvectors
+ev[, "PC2"] <- ev[, "PC2"] * sgn["PC2"]                               # apply the same PC2 flip
 
-#ggsave(plot = C, path = fig_path, bg= "white", dpi = 300, units = "cm",  
- #      filename = "Figure_CCF.png", width = 20, height = 12)
+# Contribution of each chemistry variable to PC1 and PC2
+contrib <- as.data.frame(ev) %>%
+  tibble::rownames_to_column("var") %>%
+  pivot_longer(cols = c(PC1, PC2), names_to = "axis", values_to = "loading") %>%
+  group_by(axis) %>%
+  mutate(contribution = loading^2 / sum(loading^2) * 100,
+         direction = if_else(loading >= 0, "Positive", "Negative")) %>% ungroup() %>%
+  arrange(axis, contribution) %>%
+  mutate(var_axis = factor(
+      paste(var, axis, sep = "__"),
+      levels = paste(var, axis, sep = "__") ))
 
-```
+fig_loads <- ggplot(contrib, aes(contribution, var_axis, fill = direction)) +
+  geom_col(width = 0.7) +
+  geom_vline(xintercept = 100 / 7, linetype = "dashed", color = "grey40") +
+  scale_y_discrete(labels = function(x) sub("__.*", "", x)) +   # drop the "__PC1"/"__PC2" suffix
+  scale_fill_manual(values = c(Positive = "grey30", Negative = "grey70")) +
+  facet_wrap(~ axis, nrow = 1, scales = "free_y") +             # free_y lets each panel keep its own order
+  labs(x = "Contribution to axis (%)", y = NULL, fill = "Loading sign") +
+  theme_classic(base_size = 14)
 
-annotated ccf plot
-```{r}
-#Annotation formatting ----
-simple_annotations <- all_ccf_enhanced %>%
-  filter(strength_category == "Moderate") %>%
-  group_by(site, chem_var, metab_var) %>%
-  slice_max(abs(correlation), n = 1, with_ties = FALSE) %>%
-  ungroup() %>%
-  mutate(label = paste0(round(peak_correlation, 2), "\n(", peak_lag, "d)"), #corr + r value
-    #start position
-    label_x = case_when(
-      peak_lag < -10 ~ -20,
-      peak_lag > 10 ~ 20,
-      TRUE ~ 0),
-    label_y = case_when(
-      metab_var == "ER" & peak_correlation > 0 ~ 0.65,
-      metab_var == "ER" & peak_correlation < 0 ~ -0.65,
-      metab_var == "GPP" & peak_correlation > 0 ~ 0.35,
-      metab_var == "GPP" & peak_correlation < 0 ~ -0.35,
-      TRUE ~ 0))
+fig_loads
 
-#base annotations
-simple_annotations <- all_ccf_enhanced %>%
-  filter(strength_category == "Moderate") %>%
-  group_by(site, chem_var, metab_var) %>%
-  slice_max(abs(correlation), n = 1, with_ties = FALSE) %>%
-  ungroup() %>%
-  mutate(label = paste0(round(peak_correlation, 2), "\n(", peak_lag, "d)"), #Create label text
-    label_x_default = case_when(
-      peak_lag > 10 ~ -15,    #Peak on right, label on left
-      peak_lag < -10 ~ 15,    #Peak on left, label on right
-      peak_lag >= 0 ~ -10,    #Peak center-right, label left
-      peak_lag < 0 ~ 10  ),   #Peak center-left, label right
-    
-    label_y_default = case_when(
-      #positive corr
-      peak_correlation > 0 & metab_var == "ER" ~ 0.70,
-      peak_correlation > 0 & metab_var == "GPP" ~ 0.45,
-      #negative correlations
-      peak_correlation < 0 & metab_var == "ER" ~ -0.65,
-      peak_correlation < 0 & metab_var == "GPP" ~ -0.40,
-      # Fallback
-      TRUE ~ 0.5),
-    label_x = label_x_default,
-    label_y = label_y_default)
-
-
-#EDIT LABEL POSITIONS BELOW (based on figure outcome)
-position_adjustments <- tribble(
-  ~site, ~chem_var, ~metab_var, ~label_x_custom, ~label_y_custom,
-  
-  # === BIX === (ER correlations have flipped to negative in ponds)
-  "P1",  "bix",     "ER",       12,  -0.65,
-  "P1",  "bix",     "GPP",     -18,  -0.40,
-  "P2",  "bix",     "ER",       15,  -0.65,
-  "P2",  "bix",     "GPP",     -15,  -0.40,
-  "P3",  "bix",     "ER",      -15,  -0.40,
-  
-  "S1",  "bix",     "ER",       16,  -0.50,
-  "S1",  "bix",     "GPP",     -16,   0.35,
-  "S2",  "bix",     "ER",      17,   -0.45,
-  "S3",  "bix",     "ER",      -8,   -0.65,
-  "S4",  "bix",     "ER",       0,   -0.40,
-  "S4",  "bix",     "GPP",     -15,   0.12,
-  
-  # === SUVA254 ===
-  "P1",  "SUVA254", "ER",       15,   0.35,
-  "P1",  "SUVA254", "GPP",      20,   0.12,
-  "P2",  "SUVA254", "ER",      -16,   0.40,
-  "P2",  "SUVA254", "GPP",      20,   0.12,
-  "S1",  "SUVA254", "ER",        7,   0.27,
-  "S2",  "SUVA254", "GPP",     -20,   0.40,
-  "S2",  "SUVA254", "ER",       19,   0.37,
-  "S4",  "SUVA254", "ER",       19.5,   0.37,
-  
-  # === TDN ===
-  "P1",  "TN.mgL",  "ER",      -15,   0.30,
-  "P1",  "TN.mgL",  "GPP",      18,   0.12,
-  "P2",  "TN.mgL",  "GPP",     -15,  -0.13,
-  "S4",  "TN.mgL",  "ER",        5,   0.15)
-
-#apply custom positions where specified, keep defaults otherwise
-simple_annotations <- simple_annotations %>%
-  left_join(position_adjustments, 
-            by = c("site", "chem_var", "metab_var")) %>%
-  mutate(label_x = coalesce(label_x_custom, label_x),
-         label_y = coalesce(label_y_custom, label_y)) %>%
-  select(-label_x_custom, -label_y_custom)
+ggsave("./figures/Figure_4b.png", fig_loads, width = 15, height = 15, units = "cm", dpi = 300)
 
 #----
-
-#Plotting annotated figure ----
-
-#C <-
-ggplot(all_ccf_enhanced, 
-       aes(x = lag, y = correlation)) +
-  
-  geom_hline(yintercept = 0, linetype = "solid", color = "black") +
-  geom_ribbon(aes(ymin = ci_lower, ymax = ci_upper), 
-              fill = "gray80", alpha = 0.3, color = NA) +
-  geom_line(aes(color = metab_var, linetype = strength_category), 
-            size = 0.8) +
-  geom_label(data = simple_annotations, # Use the customizable positions
-             aes(x = label_x, y = label_y, label = label, color = metab_var),
-             fill = "white", size = 3, alpha = 0.7,
-             label.size = 0.3, show.legend = FALSE) +
-  facet_grid(chem_var ~ site, scales = "free_y",
-             labeller = labeller(chem_var = c(
-               "bix" = "BIX",
-               "TN.mgL" = "TDN",
-               "SUVA254" = "SUVA254"))) +
-  scale_color_manual(values = c("ER" = "#0072B2", "GPP" = "#D55E00"),
-                     name = "Metabolic Rate") +
-  scale_linetype_manual(
-    values = c("Not Significant" = "dotted",
-               "Mild" = "dashed",
-               "Moderate" = "solid"),
-    name = "Relationship Strength") +
-  labs(x = "Lag (days, positive = GPP or ER leads chemistry)",
-       y = "Correlation") +
-  theme_minimal() +
-  theme(legend.position = "bottom", 
-        legend.box = "vertical",
-        legend.spacing.y = unit(0.06, "cm"))
-
-
-
-#ggsave(plot = C, path = fig_path, bg= "white", dpi = 300, units = "cm",  
- #      filename = "Figure_CCF_20260529.png", width = 20, height = 16)
 ```
-Directionality interpretation: The best-fitting model direction doesn't necessarily prove causality, but it does suggest which temporal relationship is strongest in your system.
 
-#
+window matching metabolism and deviation data
+```{r}
+# Mean daily metabolism over the 14 days after (or before) each sample; sampling day excluded
+window_metab <- function(when) {
+  chem %>% dplyr::select(site, date) %>% rowwise() %>%
+    mutate({ lo <- if (when == "after") date + 1 else date - 14
+             hi <- if (when == "after") date + 14 else date - 1
+             m <- metab[metab$site == site & metab$date >= lo & metab$date <= hi, ]
+             tibble(n_days = nrow(m), GPP_a = mean(m$GPP), ER_a = mean(m$ER.abs)) }) %>%
+    ungroup() %>% filter(n_days >= 7) %>%
+    inner_join(site_sc, by = c("site", "date")) %>%
+    group_by(site) %>%
+    mutate(GPPd = log(GPP_a) - mean(log(GPP_a)), ERd = log(ER_a) - mean(log(ER_a)),
+           PC1d = PC1 - mean(PC1), PC2d = PC2 - mean(PC2)) %>% ungroup()
+}
+d     <- window_metab("after")    # chemistry -> metabolism (next 14 d)
+d_rev <- window_metab("before")   # metabolism -> chemistry (prior 14 d)
+
+full_join(d %>% count(habitat, site, name = "n_after"), d_rev %>% count(habitat, site, name = "n_before"),
+          by = c("habitat", "site")) %>%
+  knitr::kable(caption = sprintf("Sampling events used: %d (metabolism after sampling), %d (before sampling).",
+                                 nrow(d), nrow(d_rev)))
+
+
+#Long format: one row per event x metabolism variable x PC axis-----
+reg_long <- function(data, direction){
+  data %>%
+    dplyr::select(site, habitat, PC1d, PC2d, ERd, GPPd) %>%
+    pivot_longer(c(ERd, GPPd), names_to = "metab", values_to = "metab_dev") %>%
+    pivot_longer(c(PC1d, PC2d), names_to = "axis", values_to = "pc_dev") %>%
+    mutate(direction = direction,
+           metab = recode(metab, ERd = "|ER|", GPPd = "GPP"),
+           axis = recode(axis, PC1d = "PC1", PC2d = "PC2"))
+}
+long <- bind_rows(reg_long(d, "Chemistry -> metabolism"),
+                  reg_long(d_rev, "Metabolism -> chemistry"))
+
+#Regressions: one per direction x habitat x metabolism variable x axis-----
+
+#Chemistry -> metabolism: metabolism deviation ~ PC deviation
+#Metabolism -> chemistry: PC deviation ~ metabolism deviation
+reg_table <- long %>%
+  group_by(direction, habitat, metab, axis) %>%
+  group_modify(~ {
+    m <- if (.y$direction == "Chemistry -> metabolism") lm(metab_dev ~ pc_dev, data = .x)
+         else lm(pc_dev ~ metab_dev, data = .x)
+    broom::tidy(m) %>% filter(term != "(Intercept)") %>%
+      transmute(slope = estimate, p = p.value,
+                r = cor(.x$pc_dev, .x$metab_dev), n = nrow(.x))
+  }) %>% ungroup()
+
+reg_table %>% mutate(across(c(slope, r), ~ round(.x, 2)), p = signif(p, 2)) %>% print(n = Inf)
+```
+
+Figure 4c
+```{r}
+#Figure: chemistry -> metabolism, four panels in one row-----
+panel_order <- c("|ER| ~ PC1", "|ER| ~ PC2", "GPP ~ PC1", "GPP ~ PC2")
+
+fwd <- long %>% filter(direction == "Chemistry -> metabolism") %>%
+  mutate(panel = factor(paste(metab, "~", axis), levels = panel_order))
+
+fwd_stats <- reg_table %>% filter(direction == "Chemistry -> metabolism") %>%
+  mutate(panel = factor(paste(metab, "~", axis), levels = panel_order))
+
+fwd_labels <- fwd_stats %>%
+  group_by(panel) %>%
+  summarise(label = paste0(ifelse(habitat == "pond", "Ponds", "Stream"),
+                           ": r = ", sprintf("%.2f", r), ", p = ", signif(p, 2), collapse = "\n"))
+
+fig_reg <- ggplot(fwd, aes(x = pc_dev, y = metab_dev)) +
+  geom_hline(yintercept = 0, color = "grey85") +
+  geom_vline(xintercept = 0, color = "grey85") +
+  geom_point(aes(color = site, shape = habitat), size = 2, alpha = 0.85) +
+  #regression lines only where p < 0.05
+  geom_smooth(data = fwd %>% semi_join(fwd_stats %>% filter(p < 0.05), by = c("panel", "habitat")),
+              aes(linetype = habitat), method = "lm", se = FALSE, color = "black", linewidth = 0.8) +
+  geom_text(data = fwd_labels, aes(x = -Inf, y = Inf, label = label),
+            hjust = -0.05, vjust = 1.2, size = 3, inherit.aes = FALSE) +
+  facet_wrap(~ panel, nrow = 1, scales = "free") +
+  scale_color_manual(values = sitecolors) +
+  scale_shape_manual(values = c(pond = 16, stream = 17), labels = c("Stormwater ponds", "Stream")) +
+  scale_linetype_manual(values = c(pond = "solid", stream = "dashed"), guide = "none") +
+  labs(x = "PC score deviation at sampling",
+       y = "Metabolism deviation, \n2 wk mean post sampling",
+       color = NULL, shape = NULL) +
+  theme_classic(base_size = 12) +
+  theme(strip.background = element_blank(),
+        strip.text = element_text(face = "bold"),
+        legend.position = "none")   #site legend already on the PCA panel
+fig_reg
+
+
+ggsave("./figures/Figure_4c.png", fig_reg, width = 27, height = 7.5, units = "cm", dpi = 300)
+
+```
+
+
+
+
